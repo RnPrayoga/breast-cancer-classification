@@ -1,0 +1,40 @@
+name: Reproduce
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Fresh clone
+        uses: actions/checkout@v4
+
+      - name: Install Pixi and the locked environment
+        uses: prefix-dev/setup-pixi@v0.8.1
+        with:
+          pixi-version: v0.83.0
+          locked: true
+
+      - name: Citation file is valid
+        run: pixi exec cffconvert --validate -i CITATION.cff
+
+      - name: Rebuild every result from raw data
+        run: pixi run reproduce
+
+      - name: Committed files must not change when the analysis runs
+        run: git status --porcelain && git diff --exit-code
+
+      - name: Save the results for 7 days
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: |
+            results/
+            reports/*.html
+          if-no-files-found: ignore
+          retention-days: 7
