@@ -20,3 +20,7 @@ papermill = ">=2.6"
 
 [tasks]
 check = { cmd = "python --version && quarto --version", description = "Verify core tools are available" }
+download = { cmd = "python scripts/download_data.py", description = "Download raw UCI dataset and verify SHA-256 checksum" }
+preprocess = { cmd = "python scripts/preprocess.py", depends-on = ["download"], description = "Clean data and generate stratified train/test splits" }
+train-eval = { cmd = "python scripts/train_eval.py", depends-on = ["preprocess"], description = "Train models, evaluate metrics, and run threshold sensitivity analysis" }
+reproduce = { depends-on = ["train-eval"], description = "Rebuild all processed data and modeling outputs from raw data" }
