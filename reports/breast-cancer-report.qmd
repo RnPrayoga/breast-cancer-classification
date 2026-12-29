@@ -1,0 +1,184 @@
+---
+title: "Reproducible Classification of Breast Cancer Wisconsin (Diagnostic) Data"
+author: "Raden Nimi Prayoga Eka Satria"
+date: today
+format:
+  html:
+    embed-resources: true
+    toc: true
+    code-fold: true
+execute:
+  echo: false
+  warning: false
+jupyter: python3
+---
+
+```{python}
+import json
+import platform
+import subprocess
+from pathlib import Path
+
+import matplotlib
+import matplotlib.pyplot as plt
+import pandas as pd
+import seaborn as sns
+import sklearn
+from sklearn.metrics import roc_curve, roc_auc_score
+import yaml
+from IPython.display import Markdown, display
+
+ROOT = Path.cwd().parent if Path.cwd().name == "reports" else Path.cwd()
+cfg = yaml.safe_load((ROOT / "config" / "config.yaml").read_text())
+summary = json.loads((ROOT / "data" / "processed" / "dataset_summary.json").read_text())
+metrics_df = pd.read_csv(ROOT / "results" / "model_metrics.csv")
+pred_df = pd.read_csv(ROOT / "results" / "test_predictions.csv")
+thresh_df = pd.read_csv(ROOT / "results" / "threshold_sensitivity.csv")
+fi_df = pd.read_csv(ROOT / "results" / "feature_importance.csv")
+
+best_row = metrics_df.iloc[0]
+best_model = best_row["model"]
+
+
+def show_md_table(df: pd.DataFrame) -> None:
+    headers = list(df.columns)
+    lines = [
+        "| " + " | ".join(str(h) for h in headers) + " |",
+        "| " + " | ".join(["---"] * len(headers)) + " |",
+    ]
+    for _, row in df.iterrows():
+        lines.append("| " + " | ".join(str(row[h]) for h in headers) + " |")
+    display(Markdown("\n".join(lines)))
+```
+
+## 1. Dataset Overview
+
+```{python}
+display(Markdown(
+    f"This analysis evaluates binary classification (**Malignant** vs **Benign**) on the "
+    f"UCI Breast Cancer Wisconsin (Diagnostic) dataset (`wdbc.data`). "
+    f"The dataset contains **{summary['n_samples']}** samples across **{summary['n_features']}** numeric features "
+    f"with **{summary['missing_values']}** missing values: **{summary['n_malignant']}** malignant "
+    f"({summary['n_malignant'] / summary['n_samples']:.1%}) and **{summary['n_benign']}** benign "
+    f"({summary['n_benign'] / summary['n_samples']:.1%}). "
+    f"Using a stratified split (`test_size = {cfg['test_size']}`, `random_state = {cfg['random_state']}`), "
+    f"**{summary['n_train']}** samples are used for {cfg['cv_folds']}-fold cross-validation and model fitting, "
+    f"and **{summary['n_test']}** samples are held out for testing."
+))
+```
+
+## 2. Model Comparison
+
+```{python}
+display_cols = [
+    "model",
+    "cv_roc_auc_mean",
+    "cv_roc_auc_std",
+    "test_accuracy",
+    "test_precision",
+    "test_recall",
+    "test_f1",
+    "test_roc_auc",
+    "test_pr_auc",
+]
+show_md_table(metrics_df[display_cols])
+```
+
+```{python}
+display(Markdown(
+    f"On the held-out test set, **{best_model}** achieves the highest ROC AUC "
+    f"(**{best_row['test_roc_auc']:.4f}**), with F1 = **{best_row['test_f1']:.4f}**, "
+    f"recall = **{best_row['test_recall']:.4f}**, and precision = **{best_row['test_precision']:.4f}** "
+    f"(TN = {int(best_row['tn'])}, FP = {int(best_row['fp'])}, FN = {int(best_row['fn'])}, TP = {int(best_row['tp'])})."
+))
+```
+
+```{python}
+#| label: fig-roc
+#| fig-cap: "Test-set Receiver Operating Characteristic (ROC) curves comparing all four classifiers."
+#| fig-alt: "Line plot of true positive rate versus false positive rate on the test set for Logistic Regression, Random Forest, SVM (RBF), and Gradient Boosting, all curving sharply toward the top-left corner above the diagonal chance line."
+
+fig, ax = plt.subplots(figsize=(7, 5))
+y_true = pred_df["y_true"].values
+for model_name in metrics_df["model"]:
+    fpr, tpr, _ = roc_curve(y_true, pred_df[model_name].values)
+    auc_val = roc_auc_score(y_true, pred_df[model_name].values)
+    ax.plot(fpr, tpr, linewidth=2, label=f"{model_name} (AUC = {auc_val:.4f})")
+
+ax.plot([0, 1], [0, 1], linestyle="--", color="gray", linewidth=1, label="Chance")
+ax.set_xlabel("False Positive Rate")
+ax.set_ylabel("True Positive Rate")
+ax.set_title("ROC Curves on Held-Out Test Set")
+ax.legend(loc="lower right")
+ax.grid(alpha=0.3)
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| label: fig-cm
+#| fig-cap: "Confusion matrix for the top-performing model on the test set at the default 0.50 probability threshold."
+#| fig-alt: "Two-by-two annotated heatmap showing true negative, false positive, false negative, and true positive counts for the top-performing classifier on the test split."
+
+cm = [
+    [int(best_row["tn"]), int(best_row["fp"])],
+    [int(best_row["fn"]), int(best_row["tp"])],
+]
+fig, ax = plt.subplots(figsize=(5, 4))
+sns.heatmap(
+    cm,
+    annot=True,
+    fmt="d",
+    cmap="Blues",
+    xticklabels=["Pred Benign", "Pred Malignant"],
+    yticklabels=["Actual Benign", "Actual Malignant"],
+    ax=ax,
+)
+ax.set_title(f"Confusion Matrix — {best_model} (threshold = 0.50)")
+plt.tight_layout()
+plt.show()
+```
+
+## 3. Decision Threshold Sensitivity
+
+```{python}
+display(Markdown(
+    f"In cancer screening, false negatives (missed malignant cases) carry higher clinical risk than false positives. "
+    f"The table below evaluates the top model (**{best_model}**) across configured probability thresholds."
+))
+show_md_table(thresh_df)
+```
+
+## 4. Feature Importance
+
+```{python}
+#| label: fig-fi
+#| fig-cap: "Top 10 most informative features ranked by Random Forest Gini importance."
+#| fig-alt: "Horizontal bar chart displaying the ten highest-importance numeric features from the Random Forest classifier, led by worst-case size and concavity measurements."
+
+top_fi = fi_df.head(10).sort_values("importance", ascending=True)
+fig, ax = plt.subplots(figsize=(7, 4.5))
+ax.barh(top_fi["feature"], top_fi["importance"], color="#2b6cb0")
+ax.set_xlabel("Gini Importance")
+ax.set_title("Top 10 Features (Random Forest)")
+ax.grid(axis="x", alpha=0.3)
+plt.tight_layout()
+plt.show()
+```
+
+## 5. Software Versions
+
+```{python}
+quarto_ver = subprocess.check_output(["quarto", "--version"], text=True).strip()
+versions_df = pd.DataFrame([
+    {"Software": "Python", "Version": platform.python_version()},
+    {"Software": "OS / Platform", "Version": f"{platform.system()} ({platform.machine()})"},
+    {"Software": "Quarto", "Version": quarto_ver},
+    {"Software": "pandas", "Version": pd.__version__},
+    {"Software": "scikit-learn", "Version": sklearn.__version__},
+    {"Software": "matplotlib", "Version": matplotlib.__version__},
+    {"Software": "seaborn", "Version": sns.__version__},
+    {"Software": "PyYAML", "Version": yaml.__version__},
+])
+show_md_table(versions_df)
+```
