@@ -1,0 +1,2 @@
+filename	url	source	license	notes
+data/raw/wdbc.data	https://archive.ics.uci.edu/ml/machine-learning-databases/breast-cancer-wisconsin/wdbc.data	UCI Machine Learning Repository (Wolberg et al., 1995)	CC BY 4.0	569 samples, 30 numeric features, binary diagnosis (M/B), no header row
