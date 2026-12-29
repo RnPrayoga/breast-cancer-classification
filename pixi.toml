@@ -23,4 +23,5 @@ check = { cmd = "python --version && quarto --version", description = "Verify co
 download = { cmd = "python scripts/download_data.py", description = "Download raw UCI dataset and verify SHA-256 checksum" }
 preprocess = { cmd = "python scripts/preprocess.py", depends-on = ["download"], description = "Clean data and generate stratified train/test splits" }
 train-eval = { cmd = "python scripts/train_eval.py", depends-on = ["preprocess"], description = "Train models, evaluate metrics, and run threshold sensitivity analysis" }
-reproduce = { depends-on = ["train-eval"], description = "Rebuild all processed data and modeling outputs from raw data" }
+report = { cmd = "quarto render reports/breast-cancer-report.qmd", depends-on = ["train-eval"], description = "Render the self-contained Quarto HTML report" }
+reproduce = { depends-on = ["report"], description = "Rebuild all processed data, modeling outputs, and the Quarto report from raw data" }
