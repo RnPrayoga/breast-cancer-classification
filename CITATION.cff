@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this software or reproducible analysis pipeline, please cite it as below."
+title: "Reproducible Classification of Breast Cancer Wisconsin (Diagnostic) Data"
+type: software
+version: "1.0.0"
+date-released: "2026-12-29"
+license: MIT
+repository-code: "https://github.com/RnPrayoga/breast-cancer-classification"
+authors:
+  - family-names: "Prayoga Eka Satria"
+    given-names: "Raden Nimi"
+    email: "prayoga13eka@gmail.com"
+keywords:
+  - reproducible research
+  - machine learning
+  - breast cancer classification
+  - pixi
+  - quarto
